@@ -1,6 +1,6 @@
 # 03 — Device (component)
 
-> **API verified against the installed `vrack2-core`** (CHANGELOG 2026.09.29; public API table = `node_modules/vrack2-core/docs/11-API.md`). If a doc here and the code disagree, the code wins — the ultimate source is `node_modules/vrack2-core/lib/`.
+> Home of the core API reference — `node_modules/vrack2-core/docs/` (`11-API.md` — public API surface, pinned by a strict test; `08-Errors.md` — codes; `04-Ports-Actions-Metrics.md`, `05-Validator.md`, `03-Device.md` — per-subject) and `lib/*.d.ts`. This file is the device **authoring guide**: skeleton, rules, lifecycle, traps — it duplicates no API tables.
 
 ## Vendor and device registration
 
@@ -81,25 +81,10 @@ Rules that break startup/runtime if violated:
 
 `checkOptions()` returns an object of rules — a map `{ [name: string]: BasicType }`, where `BasicType` is the result of the `Rule.*()` factories (e.g. `Rule.number().default(10)`). **It is not callable**: the container applies the rules itself (`Validator.validate(rules, options)`); the result is available as `this.options.<name>`.
 
-Full API (static factories + fluent methods). The ultimate source of truth — `node_modules/vrack2-core/lib/` (validator/ports/actions/metrics/errors/service):
+Full Rule API (factories + fluent methods) — `vrack2-core/docs/05-Validator.md`. Traps:
 
-| Rule method | What |
-|---|---|
-| `Rule.number()` / `.string()` / `.boolean()` / `.object()` / `.array()` / `.any()` / `.function()` | Static type factories (ALL that exist) |
-| `.required()` | A required field (without it and without a `default` — a validation error `VR_ERROR_REQUIRED`) |
-| `.default(v)` | The default value (applied when the key is absent); present on number/string/boolean/object/array/any/function |
-| `.example(v)` | An example for documentation (does NOT become a default) |
-| `.description(md)` | Description (markdown, visible in Manager) |
-| `.message(template)` | Custom error text; `{description}` `{value}` `{default}` `{example}` are substituted |
-| `.export()` / `.toJSON()` | A read-only snapshot of the rule |
-| `.integer()` / `.min(n)` / `.max(n)` | `number` only (finite numbers: `NaN`/`±Infinity` → `VR_IS_NOT_NUMBER`) |
-| `.minLength(n)` / `.maxLength(n)` | `string` only |
-| `.fields({key: Rule})` | `object` only — rules for the inner fields (explicit `null` is rejected) |
-| `.content(Rule)` | `array` only — a rule for each element |
-
-`Validator.validate(rules, data)` — static validation of an object against rules (used inside core for options and for the `requirements` of actions). The `.require()` alias no longer exists — use `.required()`.
-
-`null` vs `undefined`: an absent key (`undefined`) gets a `default` or fails if `required()`; an explicit `null` is a "present" value and is rejected by the type rules (except `Rule.any()`).
+- absent key (`undefined`) gets a `default`, or fails `required()`; an explicit `null` is a "present" value and is rejected by type rules (except `Rule.any()`);
+- `default(v)` is applied as a value; `example(v)` is documentation only.
 
 ## Ports
 
@@ -113,16 +98,9 @@ Ports are the only way devices interact with each other (plus API/actions — fo
 
 **Ports of different types are incompatible** — you cannot connect a standard to a return (`CONT_INCOMPATIBLE_PORTS`).
 
-> The canonical factory is **`Port.standard()`** — the old `Port.standart()` / `StandartPort` spelling is gone (removed in 2.0.0). Use only `Port.standard()`.
+### Port API
 
-### Port fluent API (complete)
-
-| Method | Where | What |
-|---|---|---|
-| `.description(md)` | both | Description (markdown, visible in Manager) |
-| `.requirement(rule)` | both | A **documentation-only** rule for the data arriving at the port (NOT validated at runtime) |
-| `.dynamic(N)` | both | Dynamic ports `1..N` (the name contains a `%d` mask, otherwise `CONT_INCORRECT_DYNAMIC_PN`) |
-| `.return(rule)` | `Port.return()` only | A **documentation-only** rule for the returned value (NOT validated) |
+Full fluent API (`.description`, `.requirement`, `.dynamic(N)`, `.return(rule)`; the rule-carrying methods are **documentation-only**, NOT validated at runtime; `.dynamic` requires a `%d` mask in the name) — `vrack2-core/docs/04-Ports-Actions-Metrics.md`.
 
 Access to ports: `this.ports.input['name']`, `this.ports.output['name']`. Each port is a `DevicePort`: `id`, `type`, `connected` (read-only), `connections[]`, `bind`, `listens`. Sending:
 
@@ -155,6 +133,25 @@ onRegister() {
 ```
 
 ⚠️ **Every input port must have a handler — otherwise `CONT_INPUT_HANDLER_NF` and the service will not start.**
+
+## Container resources (publish/resolve)
+
+Ports carry data over time; **resources** hand over a live object once at start:
+`publish(key, value)` / `resolve(key)` work on the container registry, and the
+schema's `publish` / `resolve` maps are a contract enforced at three points
+(vrack2-core 2.0.0):
+
+- the consumer's `resolve` map must declare every key its code will call —
+  resolving an undeclared one throws `CONT_RESOURCE_NOT_REQUIRED`;
+- the provider's `publish` map must declare every key it publishes — an
+  undeclared one throws `CONT_RESOURCE_NOT_DECLARED`;
+- graph **load** statically pairs the maps: a resolve entry whose provider does
+  not declare it fails with `SLDR_RESOURCE_MISSING` before any device starts.
+
+A device that declares no map publishes/resolves the raw key as-is. Practical
+consequence: wiring a resource is **three** schema edits — the provider's
+`publish`, the consumer's `resolve`, and the provider listed before the
+consumer in the devices array (publish happens at start, in order).
 
 ## Lifecycle
 
@@ -190,62 +187,6 @@ Termination (irreversible): `onDestroy()` is called when the device is removed f
 | `onDestroy()` | no | on removal (after stop, if it was running) |
 
 State machine: `CREATED → RUNNING → STOPPED → RUNNING …` (stop is reversible), and from any of those — `DESTROYED` (removal is irreversible). State is controlled **only** by the container.
-
-## Base Device class API (complete)
-
-Everything a `Device` subclass has. **If it's not in these tables, it doesn't exist in core (don't invent it).**
-
-### Properties (filled by the core)
-
-| Property | When filled | What |
-|---|---|---|
-| `this.id` | constructor | ID in the service (from `service.json`) |
-| `this.type` | constructor | type `vendor.ClassName` |
-| `this.Container` | constructor | The service's container (EventEmitter) |
-| `this.options` | constructor + `createDevice()` | Options after validation (defaults applied) |
-| `this.ports.input` / `this.ports.output` | `registerDevice()` | Port objects; `push(data)` on outputs |
-| `this.storage` | start / hot add | Persistent state; saved by `save()` |
-| `this.shares` | constructor / `onRegister()` | A **plain object** of live data; declare it as a typed field; call `render()` after changes |
-| `this.running` | read-only getter | `true` unless the device is `stopped`/removed (derived from the container's `isRunning(id)`); a `registered` (not-yet-started) device is **not** stopped |
-
-### Hooks to OVERRIDE (all have a default)
-
-| Hook | When it is called |
-|---|---|
-| `description()` → `string` | once: documentation (markdown) |
-| `settings()` → `{channels: [...]}` | once: the device's channels (default: all — see "Service messages") |
-| `prepareOptions()` | before options validation |
-| `checkOptions()` → `{name: Rule}` | options validation |
-| `inputs()` / `outputs()` → `{name: Port}` | port creation |
-| `actions()` → `{name: Action}` | structure generation |
-| `metrics()` → `{name: Metric}` | structure generation |
-| `onRegister()` | before start: dynamic handlers |
-| `onStart()` | sync start |
-| `onStartAsync()` | async start; the container WAITS for all |
-| `onStop()` | sync stop hook (default: no-op) |
-| `onStopAsync()` | async stop hook; the container waits for it |
-| `onBeforeAction(action, data)` | before each action invocation (after arg validation); `false` vetoes |
-| `onDestroy()` | when the device is removed from the service |
-
-### Methods to CALL (working API)
-
-| Method | What |
-|---|---|
-| `render()` | emit `device.render` with the **current `shares` (live reference — subscribers treat it as read-only)** |
-| `save()` | emit `device.save` → the storage boot-class persists `storage` to a file |
-| `metric(path, value, modify = 'last')` | write a metric; `modify`: `last \| first \| max \| min \| avg \| sum` |
-| `terminal(data, trace, ...args)` | a service message (debug) |
-| `notify(data, trace, ...args)` | a service message (a significant action) |
-| `event(data, trace, ...args)` | a service message (an event) |
-| `alert(data, trace, ...args)` | a service message (a reaction is needed) |
-| `error(data, trace, ...args)` | a service message (an error; `trace` — an `Error` or an object) |
-| `addInputHandler('port.name', fn)` | a handler for a dynamic input |
-| `addActionHandler('action.name', fn)` | an action handler (instead of the `actionXxx` method) |
-| `terminate(error, action)` | emit `device.terminate` — a **message** about a critical error (it does NOT stop the device by itself) |
-| `getDB(id = 'DB')` | access to the service database (a `BootDatabase` instance) — see the "Database" section |
-| `makeEvent(type, data, trace, args)` | a low-level emit of a device event |
-
-> The old `sharesSnapshot()`, `attachSharesRender()`, `detachSharesRender()` and the `works` field are **gone** (removed in 2.0.0). `shares` is a plain object now and `render()` is the only way to push it out.
 
 ## State and data
 
@@ -289,31 +230,22 @@ How it works:
 2. **No auto-render**: mutating `shares` (writing a field, adding a key, `delete`, or reassigning the whole object) sends **nothing** — the device calls `render()` after the change.
 3. In the `device.render` event, `trace` is a **live reference** to `shares`: the subscriber must treat it as read-only (mutating it changes the device state) and clone it itself (`structuredClone`) before sending it across a serialization boundary (postMessage, worker reply).
 4. Keep only plain JSON data in `shares` (`Date`, `Map`, class instances pass as-is — no wrapper).
-5. Sends are **queued** and not instant: batched per device (~200 ms by default — the service's `renderDelay` option, 10…3000 ms).
+5. Sends are **queued** and not instant: batched per device (service option `renderDelay` — platform layer, [04](./04-platform.md)).
 6. `render()` works at any point in the lifecycle, even after `removeDevice()`.
 
 The data goes to clients over the `services.<id>.devices.<DeviceID>.render` channel.
 
-> **Typing `options` (TS).** Base `options` is `Record<string, any>`. To get IDE hints inside the class, narrow the type by declaration only — `declare` emits no runtime code:
->
-> ```ts
-> type MyOptions = { scale: number }
-> class Counter extends Device {
->   declare options: MyOptions
->   work() { const s: number = this.options.scale }   // IDE hints
-> }
-> ```
-
 ## Metrics
 
-Every `this.metric()` call emits a `device.metric` container event. On the VRack2 platform the worker forwards it to the master, where the unified journal (device `vrack2.Journal`, [vrack2-journal-db](https://github.com/ponikrf/vrack2-journal-db) store `journals/vrack2`, table `service_metric`) stores it; reading — the `serviceDeviceMetric` command ([04-platform](./04-platform.md)). The core boot-class `DeviceMetrics` ([VRackDB](https://github.com/ponikrf/VRackDB), round-robin storage) is only used by standalone services started without the platform.
+Every `this.metric()` call emits a `device.metric` container event. On the VRack2 platform the worker forwards it to the master, where the unified journal stores it; reading — the `serviceDeviceMetric` command ([04-platform](./04-platform.md)). Started without the platform, the core boot-class `DeviceMetrics` stores metrics in the service itself.
 
 ```js
 metrics() {
   return {
-    'test.metric': Metric.inS()
-      .retentions('1s:6h')                    // precision 1 s, retention 6 h; '1s:6h, 15s:1d' is possible too
-      .description('Metric description'),
+    'test.metric': Metric.one().descriptions('Metric description'),
+    'boilers.*':   Metric.group()                        // wildcard key: * matches one dot-separated segment
+      .descriptions('Per-boiler metrics')
+      .list({ temp: Metric.one().descriptions('Boiler temperature') }),  // known members — not exhaustive, any name matching the pattern is accepted
   };
 }
 
@@ -322,19 +254,13 @@ onStart() {
 }
 ```
 
-### Metrics API (complete)
+### Metric API
 
-| Method | What |
-|---|---|
-| `Metric.inS()` / `Metric.inMs()` / `Metric.inUs()` | Factories: the minimal time unit is s / ms / µs (ALL that exist) |
-| `.retentions('5s:10m, 1m:2h, ...')` | Precision/retention layers (Graphite style); default `5s:10m, 1m:2h, 15m:1d, 1h:1w, 6h:1mon, 1d:1y`. Only honored by the standalone `DeviceMetrics` storage — on the platform, retention is set once by the journal option `metricRetention` |
-| `.description(md)` | Description (visible in Manager) |
-| `.valueStorage(StorageTypes.X)` / `.timeStorage(StorageTypes.X)` | Storage type of the value / of the time (default: `Float` / `Uint64`) |
-| `.additional(obj)` | Arbitrary extra data |
+`Metric.one()` (exact key) / `Metric.group()` (wildcard key), `.descriptions(text)`, `.additional(obj)`, `.list({ member: Metric.one() })` — full reference: `vrack2-core/docs/04-Ports-Actions-Metrics.md`. Declaration is **metadata only**: storage, retention and the time unit (always ms) belong to the metrics engine (`JournalDbMetrics` / `VrackDbMetrics` boot classes), not to the device; retention is their option, aggregation over a period is `avg`.
 
-**Writing a value**: `this.metric(path, value, modify = 'last')` — `path` from `metrics()`, `modify`: `last | first | max | min | avg | sum`. Writing an unregistered metric is ignored.
+**Writing a value**: `this.metric(path, value)` — `path` is a metric name (exact or a member of a declared group), `value` a number; returns `boolean`.
 
-- Name: `[a-zA-Z0-9._*]`, short; the pattern is `domain.<id>.reading`. **`<id>` is a placeholder (not part of the name)**: in a real name it is replaced entirely by a concrete value — `boilers.<id>.temp` → `boilers.42.temp`, `boilers.7.temp`.
+- Name: `[a-zA-Z0-9._*]`, short; concrete values go **into** the name (`boilers.42.temp`, `boilers.7.temp` — both admitted by the declared group `boilers.*`).
 - Viewing — in the VRack2 Manager.
 
 ## Actions
@@ -356,14 +282,9 @@ async actionTestAction(data) {
 }
 ```
 
-### Actions API (complete)
+### Actions API
 
-| Method | What |
-|---|---|
-| `Action.global()` | The only factory (the action type for today — `global`) |
-| `.requirements({key: Rule})` | Validation of the input `data` — **checked on every call** (fail-closed: any error → the action is not executed) |
-| `.returns({key: Rule})` | The **recommended** structure of the reply (documentation; the reply is NOT validated) |
-| `.description(md)` | Description (visible in Manager) |
+`Action.global()` (the only factory), `.requirements({key: Rule})` (input `data` validation — **checked on every call**, fail-closed), `.returns({key: Rule})` (recommended reply structure, documentation only), `.description(md)` — full reference: `vrack2-core/docs/04-Ports-Actions-Metrics.md`.
 
 Handler: the method `action` + CamelCase (`get.state` → `actionGetState`) **or** `this.addActionHandler('get.state', fn)` in `onRegister()`.
 
@@ -377,12 +298,13 @@ Invocation (`Container.deviceAction(device, action, data)`), in order:
 6. the `onBeforeAction(action, data)` hook runs — returning `false` vetoes the action (`CONT_DEVICE_ACTION_VETOED`);
 7. the handler is called; its return value is the reply.
 
-**Invoked from outside** (from the platform API, MCP, Manager) — commands unknown to the main process's Master are passed to the worker via `submaster`: `serviceDeviceAction` (level 2), `serviceDevicePush` (level 1), `serviceDeviceShares` (level 1). Device lifecycle is controlled by separate commands: `deviceProcess`, `deviceStop`, `deviceStatus` (all level 1). Metrics are read at the master level (`serviceDeviceMetric`, the unified journal — not a submaster command). Rules, the `data` formats, and replies — [04-platform](./04-platform.md), the "How commands are executed inside a service (submaster)" section.
+**Invoked from outside** (platform API, MCP, Manager): the running service's own commands are discovered with `serviceCommandsList`; routing and `data` formats — [04-platform](./04-platform.md), the "How commands are executed inside a service (submaster)" section.
 
 ## Service messages
 
 The purposes of `terminal`/`notify`/`event`/`alert`/`error` — in the "Methods to CALL" table above.
 
+- On the platform they are written to the unified journal **by default** (toggle: `journalEvents` in meta — [02](./02-service.md); reading — `serviceLog`).
 - They go to clients over the `services.<id>.devices.<DeviceID>.<type>` channels; if nobody is subscribed — nobody gets them.
 - Intercepting inside a service (subscribe in `onStart()`):
 
@@ -450,6 +372,8 @@ Stop / hot events:
 
 Device messages: `device.terminal`, `device.notify`, `device.event`, `device.alert`, `device.error`, `device.render`, `device.save`, `device.metric`, `device.terminate`.
 
+Subscribe in `onRegister()`/`onStart()`/`onStartAsync()` — a subscription made after the service is already running may miss events that fired before it.
+
 ### Device status (container-maintained)
 
 The container keeps one `IDeviceStatus` record per registered device:
@@ -504,33 +428,9 @@ ErrorManager.register(
 throw ErrorManager.make('MY_SHORT_CODE', { param: 'x' }).setTrace(new Error());
 ```
 
-### ErrorManager / CoreError API (complete)
+### ErrorManager / CoreError API
 
-| Method | What |
-|---|---|
-| `ErrorManager.register(name, short, description, rules?)` | register an error; identical re-registration — no-op, a conflicting one (same `short`, different data) — throws `EM_CODE_EXISTS`. There is **no** `code` parameter |
-| `ErrorManager.registerMany(name, list)` | atomic bulk registration (`list` = array of `{ short, description, rules? }`); if any entry conflicts or duplicates a `short` inside the list — nothing is registered and `EM_CODE_EXISTS` is thrown |
-| `ErrorManager.make(short, additional = {})` → `CoreError` | create an error; the `additional` fields are added to the object; unknown code — `EM_CODE_NOT_FOUND` |
-| `ErrorManager.convert(error)` → `CoreError` | convert a plain `Error`; a VRack error is returned as-is |
-| `ErrorManager.isCode(error, short)` → `bool` | match an error by its `vShort` |
-| `ErrorManager.isError(error)` → `bool` | is the object a VRack error |
-| `ErrorManager.getRegistered(short)` → `record \| null` | find a registration (marked private — use with care) |
-
-**CoreError** (extends `Error`):
-- fields: `vError`, `vShort` (the **only** canonical identifier), `vAdd` (extra data keys), `vAddErrors` (nested errors). There is **no `vCode` field** (removed in 2.0.0);
-- methods: `setTrace(err)`, `add(err)` (a nested error), `import(obj)`, `export()`, `getUnknownProperty(field)`, the static `CoreError.objectify(error)`.
-
-Error codes are now namespaced by module (old common prefixes are gone — **no back-compat aliases**):
-
-- `EM_*` (ErrorManager): `EM_CODE_EXISTS`, `EM_CODE_NOT_FOUND`, `EM_ERROR_CONVERT`.
-- `VR_*` (Validator): `VR_NOT_PASS`, `VR_ERROR_REQUIRED`, `VR_IS_NOT_NUMBER`, … (full list — `node_modules/vrack2-core/docs/08-Errors.md`).
-- `CONT_*` (Container): `CONT_DEVICE_NF`, `CONT_DEVICE_STOPPED`, `CONT_IGNORE_SERVICE_AUTORELOAD`, `CONT_INPUT_HANDLER_NF`, `CONT_DEVICE_PROCESS_EXCEPTION`, `CONT_DEVICE_PROCESS_PROMISE_EXCEPTION`, `CONT_DEVICE_ACTION_VETOED`, …
-- `SLDR_*` (ServiceLoader): `SLDR_CONF_EXTENDS_PROBLEM`, `SLDR_ERROR_INIT_DEVICE`, `SLDR_ERROR_INIT_CONNECTION`, `SLDR_ERROR_PREPARE_OPTIONS`, `SLDR_INCORRECT_DEVICE_ID`.
-- `BTSP_*` (Bootstrap): `BTSP_CLASS_ID_NOT_FOUND`, `BTSP_BAD_BOOTLIST`, …
-- `BDB_*` (BootDatabase): `BDB_NOT_READY`, `BDB_CLOSED`, `BDB_CONNECT_FAILED`, `BDB_QUERY_FAILED`, `BDB_BUSY`, `BDB_TX_LOCKED`, `BDB_TRANSACTION_FAILED`.
-- `DM_*` / `SS_*` / `IM_*` (DeviceManager / StructureStorage / ImportManager).
-
-> The old `CTR_*` codes are **renamed** (not aliased): `CTR_DEVICE_STOPPED` → `CONT_DEVICE_STOPPED`, `CTR_IGNORE_SERVICE_AUTORELOAD` → `CONT_IGNORE_SERVICE_AUTORELOAD`, the ServiceLoader ones → `SLDR_*`, and so on. `ErrorManager.isCode()` and the docs accept **only** the new names.
+Full reference: `vrack2-core/docs/08-Errors.md`, which also owns the namespaced code lists (`EM_*`, `VR_*`, `CONT_*`, `SLDR_*`, `BTSP_*`, `BDB_*`, …).
 
 Service termination:
 
@@ -550,7 +450,7 @@ this.terminate(nError);
 
 - Auto-reload **does not kick in anyway** for errors before the container is fully loaded:
   `SLDR_CONF_EXTENDS_PROBLEM`, `SLDR_ERROR_INIT_DEVICE`, `CONT_DEVICE_PROCESS_EXCEPTION`, `CONT_DEVICE_PROCESS_PROMISE_EXCEPTION`, `SLDR_ERROR_INIT_CONNECTION`.
-- Unhandled exceptions kill the service (`uncaughtTerminate: true` by default, an option of the `Service` device; disabled with `uncaughtTerminate: false`).
+- Unhandled exceptions kill the service (`uncaughtTerminate: true` by default — a service-level option, [04-platform](./04-platform.md)).
 
 ## Self-documentation
 
@@ -561,34 +461,4 @@ this.terminate(nError);
 
 ## TypeScript
 
-- Sources — `src/*.ts`, the result — `devices/*.js` + `*.d.ts`; the mapping — `list.json` with paths (an example — the platform itself: `devices/vrack2`).
-- Import: `import { Device, Port, Rule, Metric, Action, ErrorManager } from 'vrack2-core'`.
-- Declare `shares` as a typed field and narrow `options` with `declare` for IDE hints (see the "shares + render" and "Typing options" notes).
-- For the IDE: autocompletion of the links to `vrack2-core/lib/...` gives the types (BasicPort, BasicType, BasicMetric).
-
-## Exports of `require('vrack2-core')` (complete list)
-
-A typical import for a device:
-
-```js
-const { Device, Port, Action, Rule, Metric, ErrorManager, CoreError } = require('vrack2-core');
-```
-
-All the names available at runtime — verified via `Object.keys(require('vrack2-core'))`; the `I*` types exist only in the `.d.ts` and are absent from the runtime. This list is pinned by a strict set test in core (`test/smoke.test.ts`) and documented in `docs/11-API.md`:
-
-| Group | Names |
-|---|---|
-| For devices (usually enough) | `Device`, `Port`, `Action`, `Rule`, `Metric`, `ErrorManager`, `CoreError` |
-| Validation | `Validator` (`.validate(rules, data)`), `BasicType`, `SubruleNames` |
-| Infrastructure | `ImportManager`, `Container`, `MainProcess`, `UniversalWorker`, `ReactiveRef`, `ServiceLoader`, `Utility` |
-| Bootstrap | `Bootstrap`, `BootClass`, `DeviceFileStorage`, `DeviceManager`, `StructureStorage`, `DeviceMetrics` |
-| Database | `BootDatabase`, `BootDatabaseSqlite`, `BootDatabaseMemory` (and the `IExecResult` type) |
-| Bootstrap config | `mergeBootList` (layered merge of the boot-list config) |
-| Base types (ports) | `BasicPort`, `StandardPort`, `ReturnPort` (the port with `.return(rule)`) |
-| Base types (actions/metrics) | `BasicAction`, `BasicMetric` |
-| Device connections/ports | `DeviceConnect`, `DevicePort` |
-| Storage (re-export of `vrack-db`) | `StorageTypes` (`Float`, `Uint64`, …) |
-
-> The `I*` interfaces (`IDeviceStatus`, `IDeviceStatusMessage`, `ICheckResult`, `IServiceStructure`, `IBootListConfig`, `IBootstrapEntry`, `IMainProcessOptions`, `IMetricSettings`, `IPort`, `IDeviceEvent`, `IValidationProblem`, `IValidationRule`, `IValidationSubrule`, `SubruleName`, `IStructureDevice`) are compile-only — they never appear in `Object.keys(require('vrack2-core'))`.
->
-> Removed in 2.0.0: the `StandartPort`/`Port.standart()` aliases and the old lifecycle hooks `preProcess`/`process`/`processPromise`/`stop`/`stopPromise`/`beforeTerminate`.
+Sources — `src/*.ts`, result — `devices/*.js` + `*.d.ts`, mapping — `list.json` with paths. Real implementation to copy: the platform itself, `devices/vrack2`.
