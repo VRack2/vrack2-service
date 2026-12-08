@@ -1,40 +1,11 @@
 # VRack2-Service
 
-Репозиторий для запуска сервисов на основе **VRack2-Core**, включая официальный **VRack2**.  
+**[Читать на русском →](./README-RU.md)**
 
- - [Запуск/Установка VRack2](https://github.com/VRack2/vrack2)
+**What VRack2 is and why you need it — in the main repository: [github.com/VRack2/vrack2](https://github.com/VRack2/vrack2).**
 
-### Запуск своего сервиса  
-1. Склонируйте репозиторий:  
-   ```bash
-   git clone https://github.com/VRack2/vrack2-service.git /opt/vrack2-service
-   cd /opt/vrack2-service
-   ```
+Repository for running services built on [VRack2-Core](https://github.com/VRack2/vrack2-core).
 
-2. Установите зависимости:
-   ```bash
-   npm install
-   ```
+For AI agents: repo map — [AGENTS.md](./AGENTS.md), docs — [ai-doc-en](./ai-doc-en/00-ai-start.md).
 
-3. Создайте структуру директорий:  
-   ```bash
-   mkdir -p devices storage structure
-   ```
 
-4. Поместите свой сервис в `./devices/`:  
-   ```bash
-   cd devices
-   git clone <ваш-репозиторий-с-сервисом>  # Или вручную скопируйте файлы
-   ```
-
-5. Запустите сервис:  
-   ```bash
-   cd ..
-   npm run start "./devices/ваш_сервис/service.json"
-   ```
-
-### Где искать документацию?
-
-- для ИИ [AI-Docs](./ai-doc-en/00-ai-start.md)
-- **VRack2**: Расширеная документация  → [VRack2](https://github.com/VRack2/vrack2).
-- **VRack2-Core**: Фреймворк для создания сервисов → [документация ядра](http://github.com/VRack2/vrack2-core).  

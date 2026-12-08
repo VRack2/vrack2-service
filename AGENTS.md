@@ -1,6 +1,6 @@
 # AGENTS.md — VRack2-Service
 
-Conceptual map of the repo. Deep detail lives in [`ai-doc-en/`](./ai-doc-en/00-ai-start.md) — follow the links instead of reading source blindly. This file keeps only what is specific to this repository.
+Repo map for AI agents; deep detail in [`ai-doc-en/`](./ai-doc-en/00-ai-start.md).
 
 ## What this repository is
 
@@ -39,11 +39,9 @@ No REST: the API is **commands registered by devices into `Master`**; the set de
 
 | Need | Where |
 |---|---|
-| Start now: mental model, tools, workflows, traps | [`00-ai-start`](./ai-doc-en/00-ai-start.md) |
 | Entities, ownership, glossary | [`01-basics`](./ai-doc-en/01-basics.md) |
 | Service files, meta/conf | [`02-service`](./ai-doc-en/02-service.md) |
 | **Device API**: data flow, ports, lifecycle, shares, metrics, actions, errors | [`03-device`](./ai-doc-en/03-device.md) |
 | Platform: ServiceManager, workers, submaster, WS, levels | [`04-platform`](./ai-doc-en/04-platform.md) |
 | Testing: binary device/graph tests — owned and run by the vendor (`npm test` inside `devices/<vendor>`; one test: `node run/run-test.js <file>` from the repo root), helper devices, device **cards** format (English, every line an assertion or command→expected) | [`devices/vrack2-test/README.md`](./devices/vrack2-test/README.md) |
 | Platform prose docs (RU) | `devices/vrack2/docs/*.md` — map in `devices/vrack2/AGENTS.md` |
-| Core API ground truth | `node_modules/vrack2-core/lib/*.d.ts` (docs: `vrack2-core/docs/`) |
