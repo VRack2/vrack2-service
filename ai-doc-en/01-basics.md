@@ -8,7 +8,7 @@ Systematization of the system: entities, ownership, terminology. Workflows and t
 |---|---|---|---|---|
 | **vrack2-core** | npm framework | classes to build and run services — inventory lives in its own docs, not enumerated here | yes — a service can run on core alone | `vrack2-core/AGENTS.md`, `node_modules/vrack2-core/lib/*.d.ts` (ground truth) |
 | **vrack2-service** | runner + workspace | `run/index.js` — start any service from a file; workspace dirs (`devices/`, `services/`, `structure/`, `storage/`) | yes — `node run/index.js <service.json>` runs a service standalone | root `AGENTS.md` |
-| **VRack2** (`devices/vrack2`) | a service whose job is to run other services | service lifecycle in workers, API with validation and access levels, unified journal (events, port pushes, metrics), `structure/` generation | itself is just a service — nothing depends on it, but platform features stop without it | [04-platform](./04-platform.md), `devices/vrack2/AGENTS.md`, `devices/vrack2/ai-docs/api/` |
+| **VRack2** (`devices/vrack2`) | a service whose job is to run other services | service lifecycle in workers, API with validation and access levels, unified journal (events, port pushes, metrics), `structure/` generation | itself is just a service — nothing depends on it, but platform features stop without it | [04-platform](./04-platform.md), `devices/vrack2/AGENTS.md` |
 
 ## Command path
 
@@ -41,7 +41,7 @@ Every API command takes the same route: `client → Guard (level check) → Mast
 | Metric (numeric series) | model mechanism; **persistence — platform's `Journal`** | [03](./03-device.md), [04](./04-platform.md) |
 | Action (async device method) | model mechanism; **invocation via API — platform** | [03](./03-device.md), [04](./04-platform.md) |
 | `terminal` / `notify` / `event` / `alert` / `error` (device messages) | model mechanism; **journaling — platform** | [03](./03-device.md) |
-| Platform devices (Master, Guard, Journal, ServiceManager, …) | platform | inventory — `devices/vrack2/ai-docs/api/`, live list — `commands_list` |
+| Platform devices (Master, Guard, Journal, ServiceManager, …) | platform | live list — `commands_list`, cards — `command_info` |
 | Submaster (routing of unknown commands down the chain) | platform | [04](./04-platform.md) |
 | Broadcast (`services.{id}.devices.{dev}.{channel}`) | platform | [04](./04-platform.md) |
 | `structure/` (auto-generated graphs) | platform output | [04](./04-platform.md) |

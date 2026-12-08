@@ -27,7 +27,7 @@ Three MCP tools — `commands_list`, `command_info`, `command_execute` — are *
 So diagnose by descending top-down — platform → service → device → flow — until you find the hop where the data stops (commands: `command_execute {name, data}`, cards via `command_info`):
 
 1. **Service level**: `serviceUpdateList` — is it `run: true` at all? `service` — errors, startedAt; `serviceErrors` — crashes/exits.
-2. **Its own checklist** (if `services/<id>.verify.json` exists): `aiVerifyHealth` — "is it healthy per its own spec" in one command. On fail/stale: `aiVerifyEvidence` (pure read, drill freely), judge, ONE `aiVerifyReportAdd` — [Ai-Verify.md](../devices/vrack2/ai-docs/api/Ai-Verify.md).
+2. **Its own checklist** (if `services/<id>.verify.json` exists): `aiVerifyHealth` — "is it healthy per its own spec" in one command. On fail/stale: `aiVerifyEvidence` (pure read, drill freely), judge, ONE `aiVerifyReportAdd` — [Ai-Verify.md](../devices/vrack2/ai-docs/Ai-Verify.md).
 3. **Graph level**: read `services/<id>.json` — find the **terminal device** (where data leaves the system: the output, the network, the hardware). That is where health is decided.
 4. **Device level** (the terminal one first): `deviceStatus` → `lastError`, `lastAlert`, `alertCount`; `serviceDeviceShares` → live values (is it actually producing?).
 5. **Trace back** from the terminal hop: source → … → output; the hop where values stop existing is the diagnosis — report *that*, not "the service is broken".
